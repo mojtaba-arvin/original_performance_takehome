@@ -1,29 +1,35 @@
 # Baseline CI
 
-This workflow validates only the public fork revision. It does not retrieve or execute private solution code.
+This workflow validates only the public, intentionally unoptimized starter. It does not retrieve or execute private solution code.
 
-## Triggers
+## Triggers and permissions
 
 - Push to `main`
 - Pull requests targeting `main`
 - Manual dispatch
+- `contents: read` only; no private-repository credential is available to this workflow.
 
-The workflow has read-only repository permissions and receives no private-repository credential.
-
-## Validation performed
+## Validation
 
 1. Checks out the public revision with persisted Git credentials disabled.
 2. Uses Python 3.12 without dependency caching.
-3. Fetches the upstream default branch and verifies that `tests/` is unchanged relative to upstream.
-4. Runs `python tests/submission_tests.py`.
-5. Publishes the test outcome and cycle count in the run log/summary.
+3. Fetches upstream `main` and verifies that `tests/` is unchanged.
+4. Runs the official correctness class independently: `python tests/submission_tests.py CorrectnessTests`.
+5. Runs the full official scoring command: `python tests/submission_tests.py`.
+6. Confirms the unoptimized starter's expected state: all 9 tests executed, the correctness test passed, 8 performance thresholds failed, and the simulator reported exactly 147734 cycles.
+
+## Why the scoring command's exit code is expected to be 1
+
+The public fork deliberately retains Anthropic's slowest starter implementation. It is not expected to pass the performance thresholds before optimization. A successful baseline workflow therefore means:
+- the official correctness test passed;
+- the official scoring suite ran;
+- the expected 8 performance-threshold failures were observed; and
+- the starter cycle count matched 147734.
+
+This is not a claim that the starter meets the performance targets. The workflow fails if correctness fails, the test structure changes, or the measured starter cycle count differs from the declared baseline.
+
+## Disclosure boundary
 
 The test output is public because this workflow evaluates only the public starter. A private solution must never be committed to this repository or evaluated by this public workflow. Do not place solution code, patches, private traces, or private experiment inputs in this repository.
 
-## Scope
-
-This is the public baseline/contract check. It is not the private-solution execution path described as a future architecture in ADR 0001. The private execution path remains disabled until a private solution repository exists and its access mechanism, token scope, workflow trust boundary, and disclosure policy have been explicitly configured and tested.
-
-## Security note
-
-Do not add private-repository secrets to this workflow while it runs on untrusted pull-request code. A separate owner-only manual workflow and a separately reviewed credential design are required before private inputs can be fetched.
+The future private-solution evaluation path is separate and remains disabled until its private repository and least-privilege credential design are configured and security-reviewed.
