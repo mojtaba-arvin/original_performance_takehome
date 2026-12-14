@@ -1,0 +1,144 @@
+name: Private solution evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      solution_commit:
+        description: Full 40-character commit SHA in the private solution repository
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-solution-evaluation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    name: Evaluate one trusted private revision
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Enforce owner dispatch from trusted default branch
+        shell: bash
+        env:
+          REQUESTED_SHA: ${{ inputs.solution_commit }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_ACTOR" != "mojtaba-arvin" ] || [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::This workflow may only be dispatched by the repository owner from main."
+            exit 1
+          fi
+          if ! [[ "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::solution_commit must be a full 40-character lowercase commit SHA."
+            exit 1
+          fi
+
+      - name: Check out trusted public exercise
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Verify official evaluator is unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 https://github.com/anthropics/original_performance_takehome.git main
+          if ! git diff --quiet FETCH_HEAD -- tests/; then
+            echo "::error::The public tests/ tree differs from upstream. Refusing private evaluation."
+            exit 1
+          fi
+
+      - name: Create read-only private-source installation token
+        id: private-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PRIVATE_SOURCE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PRIVATE_SOURCE_APP_PRIVATE_KEY }}
+          owner: mojtaba-arvin
+          repositories: original-performance-takehome-private
+          permission-contents: read
+
+      - name: Check out exact private solution commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: mojtaba-arvin/original-performance-takehome-private
+          ref: ${{ inputs.solution_commit }}
+          token: ${{ steps.private-token.outputs.token }}
+          path: private-source
+          persist-credentials: false
+
+      - name: Verify private revision and apply the solution overlay
+        shell: bash
+        env:
+          REQUESTED_SHA: ${{ inputs.solution_commit }}
+        run: |
+          set -euo pipefail
+          actual_sha="$(git -C private-source rev-parse HEAD)"
+          if [ "$actual_sha" != "$REQUESTED_SHA" ]; then
+            echo "::error::The checked-out private revision does not match the requested SHA."
+            exit 1
+          fi
+          if [ ! -f private-source/solution/perf_takehome.py ]; then
+            echo "::error::The selected private commit must contain solution/perf_takehome.py."
+            exit 1
+          fi
+          cp private-source/solution/perf_takehome.py ./perf_takehome.py
+
+      - name: Run correctness and official scoring without exposing raw output
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          correctness_log="$RUNNER_TEMP/private-correctness.log"
+          scoring_log="$RUNNER_TEMP/private-scoring.log"
+
+          if ! python tests/submission_tests.py CorrectnessTests > "$correctness_log" 2>&1; then
+            echo "::error::Private solution correctness validation failed. Raw output is withheld."
+            exit 1
+          fi
+
+          if ! python tests/submission_tests.py > "$scoring_log" 2>&1; then
+            echo "::error::The official scoring suite did not pass. Raw output is withheld."
+            exit 1
+          fi
+
+          if ! grep -q 'Ran 9 tests' "$scoring_log" || ! grep -q '^OK$' "$scoring_log"; then
+            echo "::error::The official scoring output did not match the expected all-tests-passed shape."
+            exit 1
+          fi
+
+          cycles="$(grep -oE 'CYCLES:[[:space:]]+[0-9]+' "$scoring_log" | tail -1 | grep -oE '[0-9]+$' || true)"
+          if [ -z "$cycles" ]; then
+            echo "::error::The official scoring suite did not report a cycle count."
+            exit 1
+          fi
+
+          {
+            echo "## Private solution evaluation"
+            echo
+            echo "- Public exercise revision: `$GITHUB_SHA`"
+            echo "- Private source revision: exact requested commit verified (not disclosed in this public summary)"
+            echo "- Correctness suite: **passed**"
+            echo "- Official scoring suite: **passed (9 tests)**"
+            echo "- Simulator cycles: **$cycles**"
+            echo "- Python: 3.12"
+            echo "- Raw private test output and solution source: not published"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove private checkout and temporary test output
+        if: always()
+        shell: bash
+        run: |
+          rm -rf private-source
+          rm -f "$RUNNER_TEMP/private-correctness.log" "$RUNNER_TEMP/private-scoring.log"
+          find . -type d -name __pycache__ -prune -exec rm -rf {} +
