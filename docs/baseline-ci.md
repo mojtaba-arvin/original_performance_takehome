@@ -13,12 +13,12 @@ The workflow has read-only repository permissions and receives no private-reposi
 ## Validation performed
 
 1. Checks out the public revision with persisted Git credentials disabled.
-2. Uses Python 3.12.
+2. Uses Python 3.12 without dependency caching.
 3. Fetches the upstream default branch and verifies that `tests/` is unchanged relative to upstream.
 4. Runs `python tests/submission_tests.py`.
 5. Publishes the test outcome and cycle count in the run log/summary.
 
-The test output is public because this workflow evaluates only the public starter. Do not place solution code, patches, private traces, or private experiment inputs in this repository.
+The test output is public because this workflow evaluates only the public starter. A private solution must never be committed to this repository or evaluated by this public workflow. Do not place solution code, patches, private traces, or private experiment inputs in this repository.
 
 ## Scope
 
