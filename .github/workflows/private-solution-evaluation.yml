@@ -140,5 +140,6 @@ jobs:
         shell: bash
         run: |
           rm -rf private-source
+          rm -f perf_takehome.py
           rm -f "$RUNNER_TEMP/private-correctness.log" "$RUNNER_TEMP/private-scoring.log"
           find . -type d -name __pycache__ -prune -exec rm -rf {} +
