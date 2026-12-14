@@ -11,7 +11,7 @@ This is an engineering exercise and evidence trail, not a claim of employment en
 - Public fork: `mojtaba-arvin/original_performance_takehome`
 - Upstream: `anthropics/original_performance_takehome`
 - Default branch: `main`
-- The fork currently contains the upstream exercise files; no project-specific workflow or lab automation was present at the time this architecture was recorded.
+- The fork contains the upstream exercise plus a public-only official-validation workflow at `.github/workflows/official-validation.yml`.
 - The exercise's documented verification command is `python tests/submission_tests.py`.
 - The checked-in starter declares `BASELINE = 147734`. This is the starter's baseline, not a benchmark result measured by our Actions runner.
 - The submission harness imports `KernelBuilder` from `perf_takehome.py`, but imports the machine/reference implementation from `tests/frozen_problem.py`. This is intentional isolation: changing the working simulator in `problem.py` cannot be used to change the evaluator.
@@ -34,9 +34,9 @@ Historical model scores in the upstream README refer to a different, faster two-
 ### Public repository: execution and evidence boundary
 
 This fork contains:
-- the unmodified upstream challenge and official evaluator;
+- the upstream challenge and official evaluator;
 - public, non-solution architecture and process documentation;
-- a manually dispatched workflow (to be implemented in a later change) that runs approved experiments;
+- a public-only CI workflow that validates the unchanged starter and official test tree;
 - only reviewed, non-reconstructive result summaries, if publication is appropriate.
 
 It must not contain:
@@ -55,19 +55,24 @@ The private repository name and authentication mechanism are intentionally not h
 
 ## Execution architecture
 
-The planned flow is:
+### Operational public CI (implemented)
 
-1. The owner manually dispatches the workflow from the default branch of this public fork.
-2. The workflow checks out this public repository at a known commit.
-3. A short-lived, read-only credential retrieves one explicitly selected immutable commit from the private solution repository.
-4. The runner applies the private patch to its temporary workspace. It does not push the resulting working tree anywhere.
-5. The runner verifies that `tests/` is unchanged relative to the public base commit.
-6. The runner executes `python tests/submission_tests.py` against the frozen evaluator.
-7. A small parser extracts only approved numeric/status fields. Raw output is kept out of Actions logs and is not uploaded.
-8. The workflow emits a minimal summary. No source, patch, trace, raw log, cache, or solution-bearing artifact is published.
-9. The runner is ephemeral; the patched working tree is discarded when the job ends.
+1. Pushes to `main`, pull requests targeting `main`, and manual dispatch run `.github/workflows/official-validation.yml`.
+2. The workflow checks out only the public fork with persisted checkout credentials disabled.
+3. It fetches upstream `main` and rejects execution if the public fork's `tests/` tree differs from upstream.
+4. It runs `python tests/submission_tests.py` against the public starter. Its logs are public and contain only this public starter's test output.
+5. It does not read private repositories, use private-repository secrets, or run solution patches.
 
-The workflow is deliberately manual-only. It must not run on `pull_request`, `pull_request_target`, `issue_comment`, `workflow_run`, or arbitrary public events. It must not accept an arbitrary workflow ref or untrusted patch source. A dispatched run must resolve the solution input to a full commit SHA from the configured private repository.
+### Future private-solution evaluation (not implemented)
+
+1. The owner manually dispatches a separate owner-only workflow from the trusted default branch.
+2. A short-lived, read-only credential retrieves one explicitly selected immutable commit from the private solution repository.
+3. The runner applies the private patch only in its temporary workspace and never pushes it.
+4. The runner verifies that `tests/` remains identical to upstream, then executes the official submission tests.
+5. A parser emits only fields approved for disclosure. No source, patch, trace, raw output, cache, or solution-bearing artifact is published.
+6. The runner is ephemeral; the patched workspace is discarded when the job ends.
+
+The private workflow must be manual-only and owner-authorized. It must not run on `pull_request`, `pull_request_target`, `issue_comment`, `workflow_run`, or arbitrary public events. It must resolve the private input to a full commit SHA; it must not accept untrusted patch sources.
 
 ## Security boundary and safeguards
 
@@ -77,8 +82,8 @@ The workflow is deliberately manual-only. It must not run on `pull_request`, `pu
 - Only the owner may dispatch the workflow. Do not expose the secret to pull-request workflows or forks.
 - Set workflow permissions to the minimum required; the public repository's `GITHUB_TOKEN` should be read-only.
 - Pin third-party Actions to full commit SHAs.
-- Do not print the patch, changed source, environment, git remote configuration, or raw test output.
-- Do not upload the patched workspace, `trace.json`, debug output, or raw test logs.
+- In the public starter workflow, test output is public because the evaluated code is already public. In the future private workflow, do not print the patch, changed source, environment, git remote configuration, or raw test output.
+- Never upload the private patched workspace, `trace.json`, debug output, or private raw test logs.
 - Do not use shared caches for the patched workspace or private patch checkout.
 - Treat the Actions runner as a temporary execution environment, not as a confidential compute enclave. The private code is present on that runner during the job. Only trusted, owner-authored commits may be executed.
 - If a workflow change weakens these controls, stop and review it before merging.
@@ -117,4 +122,4 @@ We will borrow only the general engineering principles that are useful here: exp
 - No automated publishing of raw benchmark artifacts.
 - No modifications to official tests or frozen evaluator.
 - No adoption of the full Bootstrap template.
-- No claim that the private-source-to-public-runner workflow is operational until its credential boundary and a real run have been verified.
+- No claim that private-source-to-public-runner evaluation is operational until its credential boundary and a real run have been verified.
