@@ -12,7 +12,7 @@ This is an engineering exercise and evidence trail, not a claim of employment en
 - Upstream: `anthropics/original_performance_takehome`
 - Default branch: `main`
 - Private solution repository: `mojtaba-arvin/original-performance-takehome-private`
-- Current public base: `d1b83a5ca70b3d218b771ef96154e38091368534`
+- Challenge source baseline commit: `d1b83a5ca70b3d218b771ef96154e38091368534` (the exercise files remain unchanged from this baseline). The private runner checks out the exact public commit selected by the `workflow_dispatch` event.
 - The exercise's documented verification command is `python tests/submission_tests.py`.
 - Actions run `49215791433` measured the unchanged starter at 147734 simulator cycles; this is the measured baseline, not a result of an optimized solution.
 - The submission harness imports `KernelBuilder` from `perf_takehome.py`, but imports the machine/reference implementation from `tests/frozen_problem.py`. The official `tests/` tree is immutable.
