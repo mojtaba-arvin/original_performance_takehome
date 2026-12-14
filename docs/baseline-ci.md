@@ -32,4 +32,4 @@ This is not a claim that the starter meets the performance targets. The workflow
 
 The test output is public because this workflow evaluates only the public starter. A private solution must never be committed to this repository or evaluated by this public workflow. Do not place solution code, patches, private traces, or private experiment inputs in this repository.
 
-The future private-solution evaluation path is separate and remains disabled until its private repository and least-privilege credential design are configured and security-reviewed.
+The separate `private-solution-evaluation.yml` workflow is manual-only and has no PR/push/issue triggers. It uses a read-only GitHub App installation token scoped to the private solution repository. It publishes only a non-reconstructive summary; the raw private test output and solution source are withheld. Its credentials must be configured separately.
