@@ -13,7 +13,7 @@ This is an engineering exercise and evidence trail, not a claim of employment en
 - Default branch: `main`
 - The fork contains the upstream exercise plus a public-only official-validation workflow at `.github/workflows/official-validation.yml`.
 - The exercise's documented verification command is `python tests/submission_tests.py`.
-- The checked-in starter declares `BASELINE = 147734`. This is the starter's baseline, not a benchmark result measured by our Actions runner.
+- The checked-in starter declares `BASELINE = 147734`. Actions run `49215791433` measured the unchanged starter at 147734 simulator cycles; this is the measured baseline, not a result of an optimized solution.
 - The submission harness imports `KernelBuilder` from `perf_takehome.py`, but imports the machine/reference implementation from `tests/frozen_problem.py`. This is intentional isolation: changing the working simulator in `problem.py` cannot be used to change the evaluator.
 - The official `tests/` tree is immutable for this project. Any change under `tests/` invalidates the experiment and must not be merged.
 
@@ -60,8 +60,9 @@ The private repository name and authentication mechanism are intentionally not h
 1. Pushes to `main`, pull requests targeting `main`, and manual dispatch run `.github/workflows/official-validation.yml`.
 2. The workflow checks out only the public fork with persisted checkout credentials disabled.
 3. It fetches upstream `main` and rejects execution if the public fork's `tests/` tree differs from upstream.
-4. It runs `python tests/submission_tests.py` against the public starter. Its logs are public and contain only this public starter's test output.
-5. It does not read private repositories, use private-repository secrets, or run solution patches.
+4. It runs the official correctness class independently, then runs `python tests/submission_tests.py` and checks the expected unoptimized-starter result: 147734 cycles and eight unmet performance thresholds.
+5. The scoring command's exit code 1 is expected for the original slow starter; the workflow succeeds only when correctness passes and the expected baseline/test shape is confirmed.
+6. It does not read private repositories, use private-repository secrets, or run solution patches.
 
 ### Future private-solution evaluation (not implemented)
 
@@ -93,8 +94,10 @@ The private workflow must be manual-only and owner-authorized. It must not run o
 - Primary metric: simulator clock cycles reported by the official submission harness.
 - Wall-clock runner duration is operational telemetry only; it is not the performance score.
 - Run the exact official command: `python tests/submission_tests.py`.
+- Run the official correctness test independently; the starter is expected not to meet the performance thresholds.
 - Keep the random-input correctness checks and all official thresholds intact.
 - Record the public base SHA, private experiment SHA, workflow run URL, result status, cycle count (subject to publication review), Python version, and timestamp.
+- The first complete scoring run measured the public starter at 147734 cycles on commit `94c06b34b831f3f4168d0787ff42f2449f62c368`; the initial workflow still treated the expected threshold misses as a failing job. The corrected workflow in PR #4 encodes the expected baseline semantics.
 - Never compare a result against the historical 18,532-cycle task as if it were the same baseline.
 - Repeat promising runs to detect accidental or input-sensitive results. The official harness does not seed its submission-test random generator, so a single passing run is not sufficient evidence for a robust optimization.
 - Do not optimize the displayed score by changing `N_CORES`, the frozen evaluator, tests, thresholds, or benchmark inputs.
