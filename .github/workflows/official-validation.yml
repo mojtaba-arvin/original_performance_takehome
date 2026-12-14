@@ -1,0 +1,66 @@
+name: Official exercise validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: official-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submission-tests:
+    name: Run unchanged Anthropic submission tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out public exercise revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'false'
+
+      - name: Verify official test tree is unchanged from upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 https://github.com/anthropics/original_performance_takehome.git main
+          if ! git diff --quiet FETCH_HEAD -- tests/; then
+            echo '::error::The tests/ tree differs from upstream. Refusing to run this as a valid submission evaluation.'
+            git diff --stat FETCH_HEAD -- tests/
+            exit 1
+          fi
+
+      - name: Run official submission tests
+        shell: bash
+        run: |
+          set -o pipefail
+          python tests/submission_tests.py 2>&1 | tee submission-tests.log
+
+      - name: Publish run summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## Official submission validation'
+            echo
+            echo '- Revision: `${GITHUB_SHA}`'
+            echo '- Python: 3.12'
+            echo '- Test command: `python tests/submission_tests.py`'
+            if [ -f submission-tests.log ]; then
+              echo
+              echo 'The official test output is available in this public run log.'
+              grep -E '^(Ran [0-9]+ tests?|OK|FAILED|CYCLES:|Speedup over baseline:)' submission-tests.log || true
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
